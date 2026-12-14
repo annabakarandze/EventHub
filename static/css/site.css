@@ -1,0 +1,9 @@
+:root { --eventhub-accent: #3457d5; }
+body { min-height: 100vh; }
+.navbar-brand { font-weight: 700; letter-spacing: .02em; }
+.card { border: 0; border-radius: .8rem; }
+.btn { border-radius: .5rem; }
+.event-image { max-height: 420px; object-fit: cover; }
+form p { margin-bottom: 1rem; }
+form p label { display: block; font-weight: 600; margin-bottom: .35rem; }
+form p input, form p select, form p textarea { max-width: 100%; }

@@ -1,0 +1,13 @@
+# Secrets and environment configuration
+.env
+
+# Python
+a__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local database and generated files
+db.sqlite3
+staticfiles/
+*.log

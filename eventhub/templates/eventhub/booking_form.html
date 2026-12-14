@@ -1,0 +1,41 @@
+
+{% extends "base.html" %}
+
+{% block title %}Book Tickets | EventHub{% endblock %}
+
+{% block content %}
+
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+
+                <h2 class="fw-bold">Book Tickets</h2>
+                <p class="text-muted">{{ event.title }}</p>
+
+                <form method="post" action="{% url 'book_event' event.pk %}">
+                    {% csrf_token %}
+
+                    <div class="mb-3">
+                        <label class="form-label">Ticket Type</label>
+                        {{ form.ticket_type }}
+                        {{ form.ticket_type.errors }}
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Quantity</label>
+                        {{ form.quantity }}
+                        {{ form.quantity.errors }}
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100">
+                        Confirm Booking
+                    </button>
+                </form>
+
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

@@ -1,0 +1,81 @@
+body {
+  background-color: #f5f7fb;
+  color: #202938;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1;
+}
+
+.navbar-brand {
+  letter-spacing: 1px;
+  font-size: 1.4rem;
+}
+
+.hero-section {
+  background: linear-gradient(120deg, #173b72, #3977bd);
+  color: white;
+}
+
+.event-card {
+  border: none;
+  border-radius: 16px;
+  overflow: hidden;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.event-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 12px 25px rgba(0, 0, 0, 0.1) !important;
+}
+
+.event-image {
+  height: 220px;
+  object-fit: cover;
+}
+
+.event-placeholder {
+  height: 220px;
+  background: linear-gradient(135deg, #dce8f8, #a9c6ed);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #173b72;
+  font-size: 1.5rem;
+  font-weight: bold;
+}
+
+.detail-box {
+  background: white;
+  padding: 25px;
+  border-radius: 15px;
+}
+
+.detail-box p {
+  margin-bottom: 12px;
+}
+
+.card {
+  border-radius: 16px;
+}
+
+.form-control,
+.form-select {
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+
+.btn {
+  border-radius: 8px;
+  padding: 9px 18px;
+}
+
+.footer {
+  background: #17263d;
+  color: #dce4ef;
+}
