@@ -5,7 +5,7 @@ from django.utils import timezone
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
-        fields = "__all__"
+        fields = ["id", "name", "slug"]
 
 class VenueSerializer(serializers.ModelSerializer):
     venue_city = serializers.SerializerMethodField()        #venues saxeli da qalaqi ertad ro gamochndes
@@ -13,7 +13,7 @@ class VenueSerializer(serializers.ModelSerializer):
     class Meta:
         model = Venue
         # fields = ["name", "city"] 
-        fields = "__all__"
+        fields = ["id", "name", "city", "address", "location", "capacity", "venue_city"]
 
     def get_venue_city(self, obj):
         return f"{obj.name} {obj.city}"  
@@ -25,8 +25,8 @@ class EventSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Event
-        fields = "__all__"  
-        read_only_fields = ["organizer"]
+        fields = {"id", "title", "description", "slug", "category", "venue", "organizer", "start_at", "is_published", "image", "event_age"}  
+        read_only_fields = ["organizer", "is_published", "event_age"]
 
     def get_event_age(self, obj):
         return (timezone.now() - obj.is_published).days
@@ -39,9 +39,12 @@ class BookingItemSerializer(serializers.ModelSerializer):
         fields = "__all__"
         read_only_fields = ["unit_price"]
 
+    # def get_bookings_count(self, obj):
+    #     # A BookingItem belongs to one Booking; use the reverse related manager.
+    #     return obj.booking.booking_item.count()
+
     def get_bookings_count(self, obj):
-        # A BookingItem belongs to one Booking; use the reverse related manager.
-        return obj.booking.booking_item.count()
+        return (BookingItem.objects.filter(ticket_type=obj.ticket_type).values("booking_id").distinct().count())
 
     def validate_quantity(self, value):
         if value <= 0:
@@ -64,7 +67,7 @@ class BookingItemSerializer(serializers.ModelSerializer):
 class TicketTypeSerializer(serializers.ModelSerializer):
     class Meta:
         model = TicketType
-        fields = "__all__"
+        fields = ["id", "event", "name", "price", "quantity_available"]
 
     def validate_price(self, value):
         if value < 0:
@@ -79,5 +82,5 @@ class TicketTypeSerializer(serializers.ModelSerializer):
 class BookingSerializer(serializers.ModelSerializer):
     class Meta:
         model = Booking
-        fields = "__all__"
-        read_only_fields = ["user"]
+        fields = ["id", "user", "event", "status", "created_at", "total_price"]
+        read_only_fields = ["user", "created_at", "status", "total_price"]

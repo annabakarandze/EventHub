@@ -17,11 +17,41 @@
                     <th>Booking Date</th>
                     <th>Status</th>
                     <th>Total Price</th>
+                    <th>Actions</th>
                 </tr>
             </thead>
 
             <tbody>
                 {% for booking in bookings %}
+                    <td>
+                        {% if booking.status == "Confirmed" %}
+                            <span class="badge bg-success">
+                                {{ booking.status }}
+                            </span>
+                        {% elif booking.status == "Pending" %}
+                            <span class="badge bg-warning text-dark">
+                                {{ booking.status }}
+                            </span>
+                        {% else %}
+                            <span class="badge bg-secondary">
+                                {{ booking.status }}
+                            </span>
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        {% if booking.status != "Cancelled" %}
+                            <form method="post"
+                                action="{% url 'cancel_booking' booking.pk %}">
+                                {% csrf_token %}
+
+                                <button type="submit"
+                                        class="btn btn-sm btn-outline-danger">
+                                    Cancel
+                                </button>
+                            </form>
+                        {% endif %}
+                    </td>
                     <tr>
                         <td>{{ booking.event }}</td>
                         <td>{{ booking.created_at|date:"M d, Y" }}</td>

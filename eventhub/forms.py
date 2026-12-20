@@ -6,7 +6,8 @@ from .models import Event, TicketType
 class EventForm(forms.ModelForm):
     class Meta:
         model = Event
-        fields = ["title", "slug", "description", "category", "venue", "start_at", "image"]
+        # fields = ["title", "slug", "description", "category", "venue", "start_at", "image"]
+        fields = ["title", "description", "category", "venue", "start_at", "image"]
         widgets = {
             "title": forms.TextInput(attrs={"class": "form-control"}),
             "slug": forms.TextInput(attrs={"class": "form-control"}),
@@ -47,5 +48,5 @@ class TicketTypeForm(forms.ModelForm):
 TicketFormSet = inlineformset_factory(
     Event, TicketType, form=TicketTypeForm,
     fields=["name", "price", "quantity_available"],
-    extra=2, can_delete=False
+    extra=1, can_delete=False
 )

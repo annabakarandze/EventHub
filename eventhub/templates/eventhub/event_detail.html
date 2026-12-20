@@ -14,7 +14,7 @@
                  alt="{{ event }}">
         {% endif %}
 
-        <h1 class="fw-bold mt-4">{{ event }}</h1>
+        <h1 class="fw-bold mt-4">{{ event.title }}</h1>
 
         <p class="text-muted">{{ event.description }}</p>
 
@@ -55,6 +55,19 @@
                        class="btn btn-primary w-100">
                         Login to Book
                     </a>
+                {% endif %}
+                {% if user.is_authenticated and user == event.organizer %}
+                    <div class="d-flex gap-2 mt-3">
+                        <a href="{% url 'event_update' event.pk %}"
+                        class="btn btn-outline-primary">
+                            Edit Event
+                        </a>
+
+                        <a href="{% url 'event_delete' event.pk %}"
+                        class="btn btn-outline-danger">
+                            Delete Event
+                        </a>
+                    </div>
                 {% endif %}
             </div>
         </div>

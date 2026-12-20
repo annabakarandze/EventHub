@@ -1,4 +1,3 @@
-
 {% extends "base.html" %}
 
 {% block title %}Manage Event | EventHub{% endblock %}
@@ -12,11 +11,17 @@
             <div class="card-body p-4">
 
                 <h2 class="fw-bold mb-4">
-                    {% if form.instance.pk %}Update Event{% else %}Create Event{% endif %}
+                    {% if form.instance.pk %}
+                        Update Event
+                    {% else %}
+                        Create Event
+                    {% endif %}
                 </h2>
 
                 <form method="post" enctype="multipart/form-data">
                     {% csrf_token %}
+
+                    {{ form.non_field_errors }}
 
                     {% for field in form %}
                         <div class="mb-3">
@@ -34,6 +39,39 @@
                         </div>
                     {% endfor %}
 
+                    <hr>
+
+                    <h4 class="fw-bold mb-3">Ticket Types</h4>
+
+                    {{ formset.management_form }}
+                    {{ formset.non_form_errors }}
+
+                    {% for ticket_form in formset %}
+                        <div class="border rounded p-3 mb-3">
+
+                            {% for hidden in ticket_form.hidden_fields %}
+                                {{ hidden }}
+                            {% endfor %}
+
+                            {% for field in ticket_form.visible_fields %}
+                                <div class="mb-3">
+                                    <label class="form-label">
+                                        {{ field.label }}
+                                    </label>
+
+                                    {{ field }}
+
+                                    {% if field.errors %}
+                                        <div class="text-danger small">
+                                            {{ field.errors }}
+                                        </div>
+                                    {% endif %}
+                                </div>
+                            {% endfor %}
+
+                        </div>
+                    {% endfor %}
+
                     <button type="submit" class="btn btn-primary">
                         Save Event
                     </button>
@@ -42,6 +80,7 @@
                        class="btn btn-outline-secondary">
                         Cancel
                     </a>
+
                 </form>
 
             </div>

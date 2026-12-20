@@ -13,21 +13,27 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.shortcuts import redirect
 from django import forms
+from django.db.models import Q
+from .permissions import IsOrganizerOrReadOnly, IsAdminOrReadOnly, IsTicketTypeOrganizerOrReadOnly
 
 class CategoryViewSet(ModelViewSet):
     queryset = Category.objects.all()
     serializer_class = CategorySerializer
+    permission_classes = [IsAdminOrReadOnly]
 
     def get_queryset(self):
         queryset = Category.objects.all().order_by("name")
         name = self.request.query_params.get("name", "").strip()
+
         if name:
             queryset = queryset.filter(name__icontains=name)
+
         return queryset
 
 class VenueViewSet(ModelViewSet):
     queryset = Venue.objects.all()
     serializer_class = VenueSerializer
+    permission_classes = [IsAdminOrReadOnly]
 
 class EventViewSet(ModelViewSet):
     queryset = Event.objects.all()
@@ -38,9 +44,33 @@ class EventViewSet(ModelViewSet):
 
     permission_classes = [IsAuthenticatedOrReadOnly, IsOrganizerOrReadOnly]
 
+    def destroy(self, request, *args, **kwargs):
+        event = self.get_object()
+
+        if event.booking.exists():
+            return Response(
+                {
+                    "detail": (
+                        "this event has existing bookings "
+                        "and cannot be deleted."
+                    )
+                },
+                status=status.HTTP_409_CONFLICT
+            )
+
+        return super().destroy(request, *args, **kwargs)
+
 class TicketTypeViewSet(ModelViewSet):
-    queryset = TicketType.objects.all()
+    queryset = TicketType.objects.select_related(
+        "event",
+        "event__organizer"
+    )
     serializer_class = TicketTypeSerializer
+
+    permission_classes = [
+        IsAuthenticatedOrReadOnly,
+        IsTicketTypeOrganizerOrReadOnly
+    ]
 
 class BookingViewSet(ModelViewSet):
     serializer_class = BookingSerializer
@@ -104,19 +134,38 @@ from django.shortcuts import redirect
 from django.contrib import messages
 
 
+
 def frontend_event_list(request):
-    events = Event.objects.all().order_by("-id")
+    query = request.GET.get("q", "").strip()
 
-    paginator = Paginator(events, 9)
-    page_number = request.GET.get("page")
-    page_obj = paginator.get_page(page_number)
+    events = Event.objects.select_related(
+        "category",
+        "venue",
+        "organizer"
+    ).order_by("-start_at")
 
-    return render(request, "eventhub/event_list.html", {
-        "events": page_obj,
-        "page_obj": page_obj,
-        "is_paginated": page_obj.has_other_pages(),
-    })
+    if query:
+        events = events.filter(
+            Q(title__icontains=query) |
+            Q(description__icontains=query)
+        )
 
+    paginator = Paginator(events, 10)
+
+    page_obj = paginator.get_page(
+        request.GET.get("page")
+    )
+
+    return render(
+        request,
+        "eventhub/event_list.html",
+        {
+            "events": page_obj,
+            "page_obj": page_obj,
+            "is_paginated": page_obj.has_other_pages(),
+            "query": query,
+        }
+    )
 
 def frontend_event_detail(request, pk):
     event = get_object_or_404(
@@ -131,13 +180,20 @@ def frontend_event_detail(request, pk):
 
 @login_required
 def frontend_my_bookings(request):
-    bookings = Booking.objects.filter(
-        user=request.user
-    ).select_related("event").prefetch_related("booking_item")
+    bookings = (
+        Booking.objects.filter(user=request.user)
+        .select_related("event")
+        .prefetch_related("booking_item__ticket_type")
+        .order_by("-created_at")
+    )
 
-    return render(request, "eventhub/my_bookings.html", {
-        "bookings": bookings
-    })
+    return render(
+        request,
+        "eventhub/my_bookings.html",
+        {
+            "bookings": bookings
+        }
+    )
 
 class BookingForm(forms.Form):
     ticket_type = forms.ModelChoiceField(

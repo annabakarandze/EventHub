@@ -112,3 +112,39 @@ def test_event_api_non_organizer_cannot_update_event(
     event.refresh_from_db()
 
     assert event.title == "Test Concert"
+
+def test_non_organizer_cannot_create_ticket_type(
+    api_client, other_user, event
+):
+    api_client.force_authenticate(user=other_user)
+
+    response = api_client.post(
+        reverse("ticket_type-list"),
+        {
+            "event": event.pk,
+            "name": "Standard",
+            "price": "20.00",
+            "quantity_available": 100,
+        },
+        format="json",
+    )
+
+    assert response.status_code == 403
+
+def test_organizer_can_create_ticket_type(
+    api_client, user, event
+):
+    api_client.force_authenticate(user=user)
+
+    response = api_client.post(
+        reverse("ticket_type-list"),
+        {
+            "event": event.pk,
+            "name": "Standard",
+            "price": "20.00",
+            "quantity_available": 100,
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201

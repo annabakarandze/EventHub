@@ -20,8 +20,8 @@ load_dotenv(BASE_DIR / ".env")
 
 MESSAGE_TAGS = {messages.ERROR: "danger"}
 LOGIN_URL = "/login/"
-LOGIN_REDIRECT_URL = "/"
-LOGOUT_REDIRECT_URL = "/"
+LOGIN_REDIRECT_URL = "/events/"
+LOGOUT_REDIRECT_URL = "/events/"
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD")
@@ -35,24 +35,48 @@ EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD")
 # else:
 #     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
-EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 
-EMAIL_HOST = "smtp.gmail.com"
-EMAIL_PORT = 465
-EMAIL_USE_SSL = True
-EMAIL_USE_TLS = False
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 
-EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER")
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD")
+EMAIL_BACKEND = os.environ.get(
+    "EMAIL_BACKEND",
+    (
+        "django.core.mail.backends.smtp.EmailBackend"
+        if EMAIL_HOST_USER
+        else "django.core.mail.backends.console.EmailBackend"
+    )
+)
 
-DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "465"))
+
+EMAIL_USE_SSL = (
+    os.environ.get("EMAIL_USE_SSL", "True").lower() == "true"
+)
+
+EMAIL_USE_TLS = (
+    os.environ.get("EMAIL_USE_TLS", "False").lower() == "true"
+)
+
+DEFAULT_FROM_EMAIL = EMAIL_HOST_USER or "webmaster@localhost"
 EMAIL_TIMEOUT = 20
 
 
 
+
 # Security and local development configuration.
-SECRET_KEY = os.environ.get("SECRET_KEY", "django-insecure-local-development-key-change-me")
 DEBUG = os.environ.get("DEBUG", "True").lower() == "true"
+
+SECRET_KEY = os.environ.get(
+    "SECRET_KEY",
+    "django-insecure-local-development-key-change-me"
+)
+
+if not DEBUG and SECRET_KEY.startswith("django-insecure"):
+    raise ValueError(
+        "A secure SECRET_KEY must be configured when DEBUG=False."
+    )
 ALLOWED_HOSTS = [host.strip() for host in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if host.strip()]
 
 MEDIA_URL = "/media/"

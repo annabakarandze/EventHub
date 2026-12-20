@@ -90,3 +90,47 @@ def test_event_update_allowed_for_organizer(
     )
 
     assert response.status_code == 200
+
+def test_event_delete_requires_organizer(
+    client, event, other_user
+):
+    client.force_login(other_user)
+
+    response = client.get(
+        reverse("event_delete", args=[event.pk])
+    )
+
+    assert response.status_code == 403
+
+
+def test_event_delete_allowed_for_organizer(
+    client, event, user
+):
+    client.force_login(user)
+
+    response = client.get(
+        reverse("event_delete", args=[event.pk])
+    )
+
+    assert response.status_code == 200
+
+
+def test_booking_cancellation_page_is_owner_restricted(
+    client, user, other_user, event, ticket_type
+):
+    from eventhub.services import create_booking
+
+    booking = create_booking(
+        user,
+        event,
+        ticket_type.pk,
+        1
+    )
+
+    client.force_login(other_user)
+
+    response = client.post(
+        reverse("cancel_booking", args=[booking.pk])
+    )
+
+    assert response.status_code == 404
