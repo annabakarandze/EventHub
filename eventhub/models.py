@@ -2,6 +2,8 @@ from django.db import models
 from django.utils import timezone
 from location_field.models.plain import PlainLocationField
 from django.contrib.auth.models import User
+from django.db.models import Q
+from django.core.validators import MinValueValidator
 
 
 # Create your models here.
@@ -20,17 +22,20 @@ class Category(models.Model):
     slug = models.CharField(max_length=50)
 
     def __str__(self):
-        return f"{self.name} {self.slug}"
+        return f"{self.name}"
 
 class Venue(models.Model):
     name = models.CharField(max_length=50)
     city = models.CharField(max_length=50)
     address = models.CharField(max_length=50)       
     location = PlainLocationField(based_fields=['city'], zoom=7, null=True, blank=True)
-    capacity = models.IntegerField(blank=False)
+    capacity = models.IntegerField(validators=[MinValueValidator(1)])
+
+    class Meta:
+         constraints = [models.CheckConstraint(condition=Q(capacity__gte=1), name="venue_capacity_positive")]
 
     def __str__(self):
-            return f"{self.name} {self.city} {self.address} {self.location} {self.capacity}"
+            return f"{self.name}, {self.city}"
 
 class Event(models.Model):
     title = models.CharField(max_length=50)
@@ -44,7 +49,7 @@ class Event(models.Model):
     image = models.ImageField(upload_to='events/', null=True, blank=True)
 
     def __str__(self):
-            return f"{self.title} {self.description} {self.category} {self.venue} {self.organizer}{self.start_at} {self.is_published}"
+            return f"{self.title}"
 
 class TicketType(models.Model):
     class NameType(models.TextChoices):
@@ -52,11 +57,15 @@ class TicketType(models.Model):
         vip = 'VIP'
     event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="ticket_type")
     name = models.CharField(max_length=8, choices=NameType.choices, default=NameType.standard)
-    price = models.DecimalField(max_digits=6, decimal_places=2)
-    quantity_available = models.IntegerField()
+    price = models.DecimalField(max_digits=6, decimal_places=2, validators=[MinValueValidator(0)])
+    quantity_available = models.IntegerField(validators=[MinValueValidator(0)])
+
+    class Meta:
+         constraints = [models.CheckConstraint(condition=Q(quantity_available__gte=0), name="ticket_stock_nonnegative"),
+                        models.CheckConstraint(condition=Q(price__gte=0), name="ticket_price_nonnegative")]
 
     def __str__(self):
-            return f"{self.event} {self.name} {self.price} {self.quantity_available}"
+            return f"{self.name} - {self.price}"
 
 class Booking(models.Model):
     class Status(models.TextChoices):
@@ -70,14 +79,17 @@ class Booking(models.Model):
     total_price = models.DecimalField(max_digits=6, decimal_places=2)
 
     def __str__(self):
-            return f"{self.event} {self.status} {self.created_at} {self.total_price}"
+            return f"booking #{self.pk} - {self.status}"
 
 class BookingItem(models.Model):
     booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name='booking_item')
     ticket_type = models.ForeignKey(TicketType, on_delete=models.CASCADE, related_name='booking_item')
-    quantity = models.IntegerField()
+    quantity = models.IntegerField(validators=[MinValueValidator(1)])
     unit_price = models.DecimalField(max_digits=6, decimal_places=2)
 
+    class Meta:
+         constraints = [models.CheckConstraint(condition=Q(quantity__gte=1), name="booking_item_quantity_positive")]
+
     def __str__(self):
-            return f"{self.booking} {self.ticket_type} {self.quantity} {self.unit_price}"
+            return f"{self.ticket_type.name} x {self.quantity}"
 
