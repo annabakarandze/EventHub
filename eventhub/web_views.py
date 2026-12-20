@@ -1,100 +1,134 @@
-from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView
-from .models import Event, Category, TicketType
-from django.db.models import Q
-from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
-from django.urls import reverse_lazy
-from .forms import EventForm
-from django.contrib import messages
+# from django.db.models import Q
+from django.core.paginator import Paginator
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse_lazy
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
-from .services import BookingError, create_booking
-from django.shortcuts import render
-from .models import Booking
-from .services import BookingError, create_booking, cancel_booking
+from django.contrib import messages
 from django.db import transaction
-from .forms import EventForm, TicketFormSet
 from django import forms
 
-class EventListView(ListView):
-    model = Event
-    paginate_by = 10
-    template_name = "eventhub/event_list.html"
-    context_object_name = "events"
+from rest_framework.viewsets import ModelViewSet
+from rest_framework.renderers import TemplateHTMLRenderer
+from rest_framework.response import Response
+from rest_framework.exceptions import PermissionDenied
 
-    def get_queryset(self):
-        qs = Event.objects.select_related("category", "venue").order_by("start_at")
-        q = self.request.GET.get("q", "").strip()
-        category = self.request.GET.get("category", "")
-        if q:
-            qs = qs.filter(Q(title__icontains=q) | Q(venue__city__icontains=q))
-        if category:
-            qs = qs.filter(category_id=category)
-        return qs
+from .models import Event, Category, TicketType, Booking
+from .forms import EventForm, TicketFormSet
+from .services import BookingError, create_booking, cancel_booking
+from .serializers import EventSerializer
+from rest_framework.decorators import action
+from rest_framework.permissions import IsAuthenticated
 
-    def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        ctx["categories"] = Category.objects.all()
-        ctx["q"] = self.request.GET.get("q", "")
-        ctx["current_category"] = self.request.GET.get("category", "")
-        params = self.request.GET.copy()
-        params.pop("page", None)
-        ctx["querystring"] = params.urlencode()
-        return ctx
+from .permissions import IsOrganizerOrReadOnly
 
-class EventDetailView(DetailView):
-    model = Event
-    template_name = "eventhub/event_detail.html"
-    context_object_name = "event"
 
-class TicketFormsetMixin:
-    def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        if self.request.POST:
-            ctx["formset"] = TicketFormSet(self.request.POST, instance=self.object)
-        else:
-            ctx["formset"] = TicketFormSet(instance=self.object)
-        return ctx
-    def form_valid(self, form):
-        formset = self.get_context_data()["formset"]
-        if not formset.is_valid():
-            return self.render_to_response(self.get_context_data(form=form))
-        with transaction.atomic():
-            self.object = form.save()
-            formset.instance = self.object
-            formset.save()
-        return redirect(self.get_success_url())
+class EventPageViewSet(ModelViewSet):
+    queryset = Event.objects.all()
+    renderer_classes = [TemplateHTMLRenderer]
 
-class EventCreateView(LoginRequiredMixin, TicketFormsetMixin, CreateView):
-    model = Event
-    form_class = EventForm
-    template_name = "eventhub/event_form.html"
-    success_url = reverse_lazy("event_list")
+    def list(self, request):
+        # events = Event.objects.filter(is_published__isnull=True)
+        events = Event.objects.all()
+        return Response(
+            {"events": events},
+            template_name="eventhub/event_list.html"
+        )
 
-    def form_valid(self, form):
-        form.instance.organizer = self.request.user
-        return super().form_valid(form)
+    def retrieve(self, request, pk=None):
+        event = self.get_object()
+        return Response(
+            {"event": event},
+            template_name="eventhub/event_detail.html"
+        )
 
-class OrganizerRequireMixin(LoginRequiredMixin, UserPassesTestMixin):
-    def test_func(self):
-        return self.get_object().organizer == self.request.user     #if not organizer, 403
+    @action(detail=False, methods=["get", "post"], url_path="create")
+    def create_event(self, request):
+        if not request.user.is_authenticated:
+            return redirect("login")
 
-class EventUpdateView(OrganizerRequireMixin, TicketFormsetMixin, UpdateView):
-    model = Event
-    form_class = EventForm
-    template_name = "eventhub/event_form.html"
-    success_url = reverse_lazy("event_list")
+        form = EventForm(request.POST or None, request.FILES or None)
+        formset = TicketFormSet(
+            request.POST or None,
+            request.FILES or None
+        )
 
-class EventDeleteView(OrganizerRequireMixin, DeleteView):
-    model = Event
-    template_name = "eventhub/event_confirm_delete.html"
-    success_url = reverse_lazy("event_list")
+        if request.method == "POST":
+            if form.is_valid() and formset.is_valid():
+                with transaction.atomic():
+                    event = form.save(commit=False)
+                    event.organizer = request.user
+                    event.save()
+
+                    formset.instance = event
+                    formset.save()
+
+                return redirect("event-list")
+
+        return Response(
+            {"form": form, "formset": formset},
+            template_name="eventhub/event_form.html"
+        )
+
+    @action(
+        detail=True,
+        methods=["get", "post"],
+        url_path="edit",
+        permission_classes=[IsAuthenticated, IsOrganizerOrReadOnly]
+    )
+    def edit_event(self, request, pk=None):
+        event = self.get_object()
+
+        form = EventForm(
+            request.POST or None,
+            request.FILES or None,
+            instance=event
+        )
+        formset = TicketFormSet(
+            request.POST or None,
+            request.FILES or None,
+            instance=event
+        )
+
+        if request.method == "POST":
+            if form.is_valid() and formset.is_valid():
+                with transaction.atomic():
+                    form.save()
+                    formset.save()
+
+                return redirect("event-detail", pk=event.pk)
+
+        return Response(
+            {"form": form, "formset": formset, "event": event},
+            template_name="eventhub/event_form.html"
+        )
+
+    @action(
+        detail=True,
+        methods=["get", "post"],
+        url_path="delete",
+        permission_classes=[IsAuthenticated, IsOrganizerOrReadOnly]
+    )
+    def delete_event(self, request, pk=None):
+        event = self.get_object()
+
+        if request.method == "POST":
+            event.delete()
+            return redirect("event-list")
+
+        return Response(
+            {"event": event},
+            template_name="eventhub/event_confirm_delete.html"
+        )
+
 
 class BookingForm(forms.Form):
     ticket_type = forms.ModelChoiceField(
         queryset=TicketType.objects.none(),
         widget=forms.Select(attrs={"class": "form-select"})
     )
+
     quantity = forms.IntegerField(
         min_value=1,
         initial=1,
@@ -120,34 +154,53 @@ def booking_page(request, pk):
         "form": form
     })
 
+
 @login_required
 @require_POST
 def book_event(request, pk):
     event = get_object_or_404(Event, pk=pk)
+
     try:
         create_booking(
-            request.user, event, int(request.POST["ticket_type"]), int(request.POST["quantity"]), 
+            request.user,
+            event,
+            int(request.POST["ticket_type"]),
+            int(request.POST["quantity"])
         )
         messages.success(request, "booking confirmed")
-    except (BookingError, TicketType.DoesNotExist, ValueError, KeyError) as e:
-        messages.error(request, str(e) or "invalid booking")
+
+    except (BookingError, TicketType.DoesNotExist, ValueError, KeyError) as error:
+        messages.error(request, str(error) or "invalid booking")
+
     return redirect("event_detail", pk=pk)
+
 
 @login_required
 def my_bookings(request):
-    bookings = (Booking.objects.filter(user=request.user)
-                .select_related("event")
-                .prefetch_related("booking_item__ticket_type")
-                .order_by("-created_at"))
-    return render(request, "eventhub/my_bookings.html", {"bookings": bookings})
+    bookings = (
+        Booking.objects.filter(user=request.user)
+        .select_related("event")
+        .prefetch_related("booking_item__ticket_type")
+        .order_by("-created_at")
+    )
+
+    return render(request, "eventhub/my_bookings.html", {
+        "bookings": bookings
+    })
+
 
 @login_required
 @require_POST
 def cancel_booking_view(request, pk):
-    booking = get_object_or_404(Booking, pk=pk, user=request.user)      #no one can cancel smoeone else's booking by guessing the id, they will get 404
+    booking = get_object_or_404(
+        Booking, pk=pk, user=request.user
+    )
+
     try:
         cancel_booking(booking)
         messages.success(request, "booking cancelled")
-    except BookingError as e:
-        messages.error(request, str(e))
+
+    except BookingError as error:
+        messages.error(request, str(error))
+
     return redirect("my_bookings")

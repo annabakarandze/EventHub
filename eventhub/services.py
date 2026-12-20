@@ -10,7 +10,10 @@ def create_booking(user, event, ticket_type_id, quantity):
     if quantity < 1:
         raise BookingError("quantity must be at least 1")
 
-    ticket = TicketType.objects.select_for_update().get(pk=ticket_type_id, event=event)
+    ticket = TicketType.objects.select_for_update().filter(pk=ticket_type_id, event=event).first()
+
+    if ticket is None:
+        raise BookingError("That ticket type is unavailable for this event.")
 
     if quantity > ticket.quantity_available:
         raise BookingError(f"only {ticket.quantity_available} ticket(s) left")

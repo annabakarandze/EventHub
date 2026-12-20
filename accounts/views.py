@@ -18,7 +18,7 @@ def register(request):
             user = form.save()
             login(request, user)
             messages.success(request, "Welcome!")
-            return redirect("/")
+            return redirect("events/")
     else:
         form = RegisterForm()
     return render(request, "registration/register.html", {"form": form})
