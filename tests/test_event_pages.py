@@ -65,6 +65,7 @@ def test_event_detail_renders_map_for_venue_coordinates(
     assert response.status_code == 200
     assert "marker=42.261688%2C42.692119" in response.context["venue_map_url"]
     assert b"Test street, Kutaisi" in response.content
+    assert response.content.count(b"Test street, Kutaisi") == 2
     assert b"Map data" in response.content
     assert b"<iframe" in response.content
 
