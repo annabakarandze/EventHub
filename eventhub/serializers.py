@@ -13,19 +13,43 @@ class VenueSerializer(serializers.ModelSerializer):
     class Meta:
         model = Venue
         # fields = ["name", "city"] 
-        fields = ["id", "name", "city", "address", "location", "capacity", "venue_city"]
+        fields = [
+            "id",
+            "name",
+            "city",
+            "address",
+            "location",
+            "capacity",
+            "is_capacity_unlimited",
+            "venue_city",
+        ]
 
     def get_venue_city(self, obj):
         return f"{obj.name} {obj.city}"  
 
-       
+    def validate(self, attrs):
+        capacity = attrs.get(
+            "capacity",
+            self.instance.capacity if self.instance else None,
+        )
+        is_unlimited = attrs.get(
+            "is_capacity_unlimited",
+            self.instance.is_capacity_unlimited if self.instance else False,
+        )
+        if is_unlimited:
+            attrs["capacity"] = None
+        elif capacity is None:
+            raise serializers.ValidationError({
+                "capacity": "Enter a capacity or mark this venue as unlimited."
+            })
+        return attrs
 
 class EventSerializer(serializers.ModelSerializer):
     event_age = serializers.SerializerMethodField()
 
     class Meta:
         model = Event
-        fields = {"id", "title", "description", "slug", "category", "venue", "organizer", "start_at", "is_published", "image", "event_age"}  
+        fields = ["id", "title", "description", "slug", "category", "venue", "organizer", "start_at", "is_published", "image", "event_age"]
         read_only_fields = ["organizer", "is_published", "event_age"]
 
     def get_event_age(self, obj):
@@ -56,9 +80,9 @@ class BookingItemSerializer(serializers.ModelSerializer):
         quantity = attrs.get("quantity", self.instance.quantity if self.instance else None)
         if ticket_type and quantity is not None:
             available = ticket_type.quantity_available
-            if self.instance and self.instance.ticket_type_id == ticket_type.id:
+            if available is not None and self.instance and self.instance.ticket_type_id == ticket_type.id:
                 available += self.instance.quantity
-            if quantity > available:
+            if available is not None and quantity > available:
                 raise serializers.ValidationError({
                     "quantity": f"Requested quantity exceeds available ticket stock ({available})."
                 })
@@ -75,9 +99,30 @@ class TicketTypeSerializer(serializers.ModelSerializer):
         return value
 
     def validate_quantity_available(self, value):
-        if value < 0:
+        if value is not None and value < 0:
             raise serializers.ValidationError("Available stock cannot be negative.")
         return value
+
+    def validate(self, attrs):
+        event = attrs.get(
+            "event",
+            self.instance.event if self.instance else None,
+        )
+        quantity = attrs.get(
+            "quantity_available",
+            self.instance.quantity_available if self.instance else None,
+        )
+        if (
+            event
+            and quantity is None
+            and not event.venue.is_capacity_unlimited
+        ):
+            raise serializers.ValidationError({
+                "quantity_available": (
+                    "Unlimited ticket stock requires an unlimited-capacity venue."
+                )
+            })
+        return attrs
 
 class BookingSerializer(serializers.ModelSerializer):
     class Meta:

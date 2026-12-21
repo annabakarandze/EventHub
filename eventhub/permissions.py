@@ -10,6 +10,15 @@ class IsOrganizerOrReadOnly(permissions.BasePermission):
         return obj.organizer == request.user
 
 
+class IsEventOrganizer(permissions.BasePermission):
+
+    def has_permission(self, request, view):
+        return request.user.is_authenticated
+
+    def has_object_permission(self, request, view, obj):
+        return obj.organizer == request.user
+
+
 class IsAdminOrReadOnly(permissions.BasePermission):
 
     def has_permission(self, request, view):

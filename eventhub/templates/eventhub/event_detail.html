@@ -21,9 +21,30 @@
         <div class="detail-box mt-4">
             <p><strong>Date:</strong> {{ event.start_at }}</p>
             <p><strong>Category:</strong> {{ event.category }}</p>
-            <p><strong>Venue:</strong> {{ event.venue }}</p>
+            <p><strong>Venue:</strong> {{ event.venue.name }}</p>
+            <p><strong>Address:</strong> {{ event.venue.address }}, {{ event.venue.city }}</p>
             <p><strong>Organizer:</strong> {{ event.organizer }}</p>
         </div>
+
+        <section class="mt-4">
+            <h2 class="h4 fw-bold">Location</h2>
+            {% if venue_map_url %}
+                <div class="ratio ratio-16x9 rounded-3 overflow-hidden">
+                    <iframe
+                        src="{{ venue_map_url }}"
+                        title="Map showing {{ event.venue.name }}"
+                        loading="lazy"
+                        referrerpolicy="no-referrer-when-downgrade">
+                    </iframe>
+                </div>
+                <small class="text-muted">
+                    Map data © OpenStreetMap contributors.
+                </small>
+            {% else %}
+                <p class="text-muted">{{ venue_map_message }}</p>
+            {% endif %}
+        </section>
+
     </div>
 
     <div class="col-lg-5">
@@ -38,7 +59,11 @@
                             <strong>₾{{ ticket.price }}</strong>
                         </div>
                         <small class="text-muted">
+                            {% if ticket.quantity_available is None %}
+                                Unlimited available
+                            {% else %}
                             {{ ticket.quantity_available }} available
+                            {% endif %}
                         </small>
                     </div>
                 {% empty %}

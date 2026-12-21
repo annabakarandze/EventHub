@@ -1,3 +1,6 @@
+import math
+from urllib.parse import urlencode
+
 from django.shortcuts import render
 from rest_framework.viewsets import ModelViewSet
 from .models import *
@@ -19,7 +22,7 @@ from .permissions import IsOrganizerOrReadOnly, IsAdminOrReadOnly, IsTicketTypeO
 class CategoryViewSet(ModelViewSet):
     queryset = Category.objects.all()
     serializer_class = CategorySerializer
-    permission_classes = [IsAdminOrReadOnly]
+    permission_classes = [IsAuthenticatedOrReadOnly]
 
     def get_queryset(self):
         queryset = Category.objects.all().order_by("name")
@@ -169,13 +172,61 @@ def frontend_event_list(request):
 
 def frontend_event_detail(request, pk):
     event = get_object_or_404(
-        Event.objects.prefetch_related("ticket_type"),
+        Event.objects.select_related(
+            "venue",
+            "category",
+            "organizer",
+        ).prefetch_related("ticket_type"),
         pk=pk
     )
 
+    map_url = _venue_map_url(event.venue.location)
     return render(request, "eventhub/event_detail.html", {
-        "event": event
+        "event": event,
+        "venue_map_url": map_url,
+        "venue_map_message": (
+            None
+            if map_url
+            else "A map is unavailable because this venue has no valid coordinates."
+        ),
     })
+
+
+def _venue_map_url(location):
+    if not location:
+        return None
+
+    try:
+        latitude_text, longitude_text = location.split(",")
+        latitude = float(latitude_text.strip())
+        longitude = float(longitude_text.strip())
+    except (AttributeError, ValueError):
+        return None
+
+    if (
+        not math.isfinite(latitude)
+        or not math.isfinite(longitude)
+        or not -90 <= latitude <= 90
+        or not -180 <= longitude <= 180
+    ):
+        return None
+
+    bbox = ",".join(
+        f"{coordinate:.6f}"
+        for coordinate in (
+            max(-180, longitude - 0.01),
+            max(-90, latitude - 0.01),
+            min(180, longitude + 0.01),
+            min(90, latitude + 0.01),
+        )
+    )
+    marker = f"{latitude:.6f},{longitude:.6f}"
+    query = urlencode({
+        "bbox": bbox,
+        "layer": "mapnik",
+        "marker": marker,
+    })
+    return f"https://www.openstreetmap.org/export/embed.html?{query}"
 
 
 @login_required
@@ -218,7 +269,9 @@ def frontend_event_book(request, pk):
     form = BookingForm(request.POST or None)
     form.fields["ticket_type"].queryset = TicketType.objects.filter(
         event=event,
-        quantity_available__gt=0
+    ).filter(
+        Q(quantity_available__gt=0)
+        | Q(quantity_available__isnull=True)
     )
 
     if request.method == "POST" and form.is_valid():

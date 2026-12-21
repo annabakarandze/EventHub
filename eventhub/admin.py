@@ -10,7 +10,13 @@ class CategoryAdmin(admin.ModelAdmin):
 
 @admin.register(Venue)
 class VenueAdmin(admin.ModelAdmin):
-    list_display = ["name", "city", "address", "capacity"]
+    list_display = [
+        "name",
+        "city",
+        "address",
+        "capacity",
+        "is_capacity_unlimited",
+    ]
     list_filter = ["city"]
     search_fields = ["name", "city", "address"]
     ordering = ["city", "name"]

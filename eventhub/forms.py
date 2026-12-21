@@ -1,7 +1,8 @@
 from django import forms
-from .models import Event
-from django.forms import inlineformset_factory
-from .models import Event, TicketType
+from django.core.exceptions import ValidationError
+from django.db.models import Sum
+from django.forms import BaseInlineFormSet, inlineformset_factory
+from .models import Booking, BookingItem, Event, TicketType
 
 class EventForm(forms.ModelForm):
     class Meta:
@@ -24,14 +25,32 @@ class EventForm(forms.ModelForm):
         }
 
 class TicketTypeForm(forms.ModelForm):
+    unlimited = forms.BooleanField(
+        label="Unlimited quantity",
+        required=False,
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
+    quantity_available = forms.IntegerField(
+        required=False,
+        min_value=0,
+        widget=forms.NumberInput(
+            attrs={"class": "form-control", "min": "0"}
+        ),
+    )
+
     class Meta:
         model = TicketType
-        fields = ["name", "price", "quantity_available"]
+        fields = ["name", "price", "quantity_available", "unlimited"]
         widgets = {
             "name": forms.Select(attrs={"class": "form-select"}),
             "price": forms.NumberInput(attrs={"class": "form-control", "min": "0", "step": "0.01"}),
-            "quantity_available": forms.NumberInput(attrs={"class": "form-control", "min": "0"}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["unlimited"].initial = bool(
+            self.instance.pk and self.instance.quantity_available is None
+        )
 
     def clean_price(self):
         price = self.cleaned_data["price"]
@@ -41,12 +60,72 @@ class TicketTypeForm(forms.ModelForm):
 
     def clean_quantity_available(self):
         quantity = self.cleaned_data["quantity_available"]
-        if quantity < 0:
+        if quantity is not None and quantity < 0:
             raise forms.ValidationError("Ticket stock cannot be negative.")
         return quantity
 
-TicketFormSet = inlineformset_factory(
-    Event, TicketType, form=TicketTypeForm,
-    fields=["name", "price", "quantity_available"],
-    extra=1, can_delete=False
-)
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get("unlimited"):
+            cleaned_data["quantity_available"] = None
+        elif cleaned_data.get("quantity_available") is None:
+            self.add_error(
+                "quantity_available",
+                "Enter a quantity or select Unlimited quantity.",
+            )
+        return cleaned_data
+
+class TicketTypeFormSet(BaseInlineFormSet):
+    def clean(self):
+        super().clean()
+        if any(self.errors):
+            return
+
+        if self.instance.venue_id is None:
+            return
+        venue = self.instance.venue
+
+        has_unlimited_tickets = any(
+            form.cleaned_data.get("unlimited", False)
+            for form in self.forms
+            if form.cleaned_data
+        )
+        if has_unlimited_tickets and not venue.is_capacity_unlimited:
+            raise ValidationError(
+                "Unlimited ticket stock is only available at an "
+                "unlimited-capacity venue."
+            )
+        if venue.is_capacity_unlimited:
+            return
+
+        available_tickets = sum(
+            form.cleaned_data.get("quantity_available") or 0
+            for form in self.forms
+            if form.cleaned_data
+        )
+        booked_tickets = 0
+        if self.instance.pk:
+            booked_tickets = (
+                BookingItem.objects.filter(booking__event=self.instance)
+                .exclude(booking__status=Booking.Status.cancelled)
+                .aggregate(total=Sum("quantity"))["total"]
+                or 0
+            )
+
+        if available_tickets + booked_tickets > venue.capacity:
+            raise ValidationError(
+                f"Total tickets cannot exceed this venue's capacity of "
+                f"{venue.capacity}."
+            )
+
+
+def make_ticket_formset(*, extra):
+    return inlineformset_factory(
+        Event, TicketType, form=TicketTypeForm,
+        formset=TicketTypeFormSet,
+        extra=extra, can_delete=False
+    )
+
+
+TicketFormSet = make_ticket_formset(extra=1)
+TicketEditFormSet = make_ticket_formset(extra=0)

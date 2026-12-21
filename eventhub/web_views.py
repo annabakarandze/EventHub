@@ -10,9 +10,9 @@ from rest_framework.viewsets import ModelViewSet
 from rest_framework.permissions import AllowAny, IsAuthenticated
 
 from .models import Event, Booking
-from .forms import EventForm, TicketFormSet
+from .forms import EventForm, TicketEditFormSet, TicketFormSet
 from .services import cancel_booking, BookingError
-from .permissions import IsOrganizerOrReadOnly
+from .permissions import IsEventOrganizer
 from rest_framework.renderers import TemplateHTMLRenderer
 
 
@@ -27,7 +27,7 @@ class EventPageViewSet(ModelViewSet):
         if self.action in ["edit_event", "delete_event"]:
             return [
                 IsAuthenticated(),
-                IsOrganizerOrReadOnly()
+                IsEventOrganizer()
             ]
 
         return [AllowAny()]
@@ -44,7 +44,10 @@ class EventPageViewSet(ModelViewSet):
         )
 
         if request.method == "POST":
-            if form.is_valid() and formset.is_valid():
+            form_is_valid = form.is_valid()
+            formset.instance = form.instance
+            formset_is_valid = formset.is_valid()
+            if form_is_valid and formset_is_valid:
                 with transaction.atomic():
                     event = form.save(commit=False)
                     event.organizer = request.user
@@ -71,14 +74,17 @@ class EventPageViewSet(ModelViewSet):
             instance=event
         )
 
-        formset = TicketFormSet(
+        formset = TicketEditFormSet(
             request.POST or None,
             request.FILES or None,
             instance=event
         )
 
         if request.method == "POST":
-            if form.is_valid() and formset.is_valid():
+            form_is_valid = form.is_valid()
+            formset.instance = form.instance
+            formset_is_valid = formset.is_valid()
+            if form_is_valid and formset_is_valid:
                 with transaction.atomic():
                     form.save()
                     formset.save()

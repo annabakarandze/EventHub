@@ -4,6 +4,7 @@ from location_field.models.plain import PlainLocationField
 from django.contrib.auth.models import User
 from django.db.models import Q
 from django.core.validators import MinValueValidator
+from django.core.exceptions import ValidationError
 
 
 # Create your models here.
@@ -29,10 +30,31 @@ class Venue(models.Model):
     city = models.CharField(max_length=50)
     address = models.CharField(max_length=50)       
     location = PlainLocationField(based_fields=['city'], zoom=7, null=True, blank=True)
-    capacity = models.IntegerField(validators=[MinValueValidator(1)])
+    capacity = models.IntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1)],
+    )
+    is_capacity_unlimited = models.BooleanField(default=False)
 
     class Meta:
-         constraints = [models.CheckConstraint(condition=Q(capacity__gte=1), name="venue_capacity_positive")]
+         constraints = [
+             models.CheckConstraint(
+                 condition=(
+                     Q(is_capacity_unlimited=True, capacity__isnull=True)
+                     | Q(is_capacity_unlimited=False, capacity__gte=1)
+                 ),
+                 name="venue_capacity_valid",
+             )
+         ]
+
+    def clean(self):
+        if self.is_capacity_unlimited:
+            self.capacity = None
+        elif self.capacity is None:
+            raise ValidationError({
+                "capacity": "Enter a capacity or mark this venue as unlimited."
+            })
 
     def __str__(self):
             return f"{self.name}, {self.city}"
@@ -58,11 +80,27 @@ class TicketType(models.Model):
     event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="ticket_type")
     name = models.CharField(max_length=8, choices=NameType.choices, default=NameType.standard)
     price = models.DecimalField(max_digits=6, decimal_places=2, validators=[MinValueValidator(0)])
-    quantity_available = models.IntegerField(validators=[MinValueValidator(0)])
+    quantity_available = models.IntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+    )
 
     class Meta:
-         constraints = [models.CheckConstraint(condition=Q(quantity_available__gte=0), name="ticket_stock_nonnegative"),
+         constraints = [models.CheckConstraint(condition=Q(quantity_available__gte=0) | Q(quantity_available__isnull=True), name="ticket_stock_nonnegative"),
                         models.CheckConstraint(condition=Q(price__gte=0), name="ticket_price_nonnegative")]
+
+    def clean(self):
+        if (
+            self.quantity_available is None
+            and self.event_id
+            and not self.event.venue.is_capacity_unlimited
+        ):
+            raise ValidationError({
+                "quantity_available": (
+                    "Unlimited ticket stock requires an unlimited-capacity venue."
+                )
+            })
 
     def __str__(self):
             return f"{self.name} - {self.price}"
