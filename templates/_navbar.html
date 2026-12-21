@@ -27,17 +27,28 @@
                     </li>
 
                     <li class="nav-item">
+                        <span class="nav-link username">
+                            {{ user.username }}
+                        </span>
+                    </li>
+
+                    <li class="nav-item">
                         <form method="post" action="{% url 'logout' %}">
                             {% csrf_token %}
-                            <button class="btn btn-outline-light btn-sm ms-lg-2">
+                            <button type="submit"
+                                    class="btn btn-outline-light btn-sm ms-lg-2">
                                 Logout
                             </button>
                         </form>
                     </li>
+
                 {% else %}
                     <li class="nav-item">
-                        <a class="nav-link" href="{% url 'login' %}">Login</a>
+                        <a class="nav-link" href="{% url 'login' %}">
+                            Login
+                        </a>
                     </li>
+
                     <li class="nav-item">
                         <a class="btn btn-primary btn-sm ms-lg-2"
                            href="{% url 'register' %}">

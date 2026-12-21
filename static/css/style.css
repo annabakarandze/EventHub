@@ -79,3 +79,8 @@ main {
   background: #17263d;
   color: #dce4ef;
 }
+
+.username {
+  margin-right: 12px;
+  font-weight: 600;
+}
