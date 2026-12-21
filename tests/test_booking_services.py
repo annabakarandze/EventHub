@@ -51,6 +51,50 @@ def test_create_booking_rejects_quantity_over_stock(
     assert ticket_type.quantity_available == 10
 
 
+def test_unlimited_ticket_stock_is_not_decremented_or_capped(
+    user, event, venue
+):
+    venue.capacity = None
+    venue.is_capacity_unlimited = True
+    venue.save()
+    ticket_type = TicketType.objects.create(
+        event=event,
+        name=TicketType.NameType.standard,
+        price="25.00",
+        quantity_available=None,
+    )
+
+    booking = create_booking(user, event, ticket_type.pk, 100)
+
+    ticket_type.refresh_from_db()
+
+    assert booking.booking_item.get().quantity == 100
+    assert ticket_type.quantity_available is None
+
+    cancel_booking(booking)
+    ticket_type.refresh_from_db()
+
+    assert ticket_type.quantity_available is None
+
+
+def test_booking_enforces_finite_venue_capacity_across_ticket_types(
+    user, event, venue, ticket_type
+):
+    venue.capacity = 2
+    venue.save()
+    other_ticket_type = TicketType.objects.create(
+        event=event,
+        name=TicketType.NameType.vip,
+        price="40.00",
+        quantity_available=10,
+    )
+
+    create_booking(user, event, ticket_type.pk, 2)
+
+    with pytest.raises(BookingError, match="venue capacity of 2"):
+        create_booking(user, event, other_ticket_type.pk, 1)
+
+
 def test_ticket_type_must_belong_to_requested_event(
     user, event, ticket_type, category, venue
 ):

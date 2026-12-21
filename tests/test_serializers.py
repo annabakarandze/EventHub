@@ -4,8 +4,9 @@ import pytest
 from eventhub.serializers import (
     TicketTypeSerializer,
     BookingItemSerializer,
+    VenueSerializer,
 )
-from eventhub.models import Booking, TicketType
+from eventhub.models import Booking, TicketType, Venue
 from eventhub.services import create_booking
 
 pytestmark = pytest.mark.django_db
@@ -37,6 +38,41 @@ def test_ticket_serializer_rejects_negative_stock(event):
 
     assert not serializer.is_valid()
     assert "quantity_available" in serializer.errors
+
+
+def test_ticket_serializer_accepts_unlimited_stock_for_unlimited_venue(
+    event, venue
+):
+    venue.capacity = None
+    venue.is_capacity_unlimited = True
+    venue.save()
+
+    serializer = TicketTypeSerializer(
+        data={
+            "event": event.pk,
+            "name": TicketType.NameType.standard,
+            "price": "10.00",
+            "quantity_available": None,
+        }
+    )
+
+    assert serializer.is_valid(), serializer.errors
+    assert serializer.validated_data["quantity_available"] is None
+
+
+def test_venue_serializer_can_mark_capacity_unlimited():
+    serializer = VenueSerializer(
+        data={
+            "name": "Open Grounds",
+            "city": "Kutaisi",
+            "address": "Open field",
+            "capacity": 500,
+            "is_capacity_unlimited": True,
+        }
+    )
+
+    assert serializer.is_valid(), serializer.errors
+    assert serializer.validated_data["capacity"] is None
 
 
 def test_booking_item_serializer_rejects_zero_quantity(

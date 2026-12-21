@@ -6,7 +6,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from eventhub.models import Event
+from eventhub.models import Event, TicketType, Venue
 
 pytestmark = pytest.mark.django_db
 
@@ -48,6 +48,40 @@ def test_event_detail_renders(client, event):
 
     assert response.status_code == 200
     assert response.context["event"] == event
+    assert response.context["venue_map_url"] is None
+    assert b"no valid coordinates" in response.content
+
+
+def test_event_detail_renders_map_for_venue_coordinates(
+    client, event, venue
+):
+    venue.location = "42.261688, 42.692119"
+    venue.save()
+
+    response = client.get(
+        reverse("event_detail", args=[event.pk])
+    )
+
+    assert response.status_code == 200
+    assert "marker=42.261688%2C42.692119" in response.context["venue_map_url"]
+    assert b"Test street, Kutaisi" in response.content
+    assert b"Map data" in response.content
+    assert b"<iframe" in response.content
+
+
+def test_event_detail_omits_map_for_invalid_venue_coordinates(
+    client, event, venue
+):
+    venue.location = "not-a-coordinate"
+    venue.save()
+
+    response = client.get(
+        reverse("event_detail", args=[event.pk])
+    )
+
+    assert response.status_code == 200
+    assert response.context["venue_map_url"] is None
+    assert b"<iframe" not in response.content
 
 
 def test_booking_page_renders_for_authenticated_user(
@@ -66,6 +100,198 @@ def test_event_create_requires_login(client):
 
     assert response.status_code == 302
     assert "/login/" in response.url
+
+
+def test_event_create_rejects_ticket_total_over_venue_capacity(
+    client, user, category, venue
+):
+    client.force_login(user)
+
+    response = client.post(
+        reverse("event_create"),
+        {
+            "title": "Over-capacity Event",
+            "description": "More tickets than the venue can hold",
+            "category": category.pk,
+            "venue": venue.pk,
+            "start_at": (
+                timezone.now() + timedelta(days=5)
+            ).strftime("%Y-%m-%dT%H:%M"),
+            "ticket_type-TOTAL_FORMS": 1,
+            "ticket_type-INITIAL_FORMS": 0,
+            "ticket_type-MIN_NUM_FORMS": 0,
+            "ticket_type-MAX_NUM_FORMS": 1000,
+            "ticket_type-0-name": "Standard",
+            "ticket_type-0-price": "20.00",
+            "ticket_type-0-quantity_available": 350,
+        },
+    )
+
+    assert response.status_code == 200
+    assert "Total tickets cannot exceed this venue's capacity of 300." in (
+        response.context["formset"].non_form_errors()
+    )
+    assert not Event.objects.filter(title="Over-capacity Event").exists()
+
+
+def test_event_create_accepts_ticket_total_at_venue_capacity(
+    client, user, category, venue
+):
+    client.force_login(user)
+
+    response = client.post(
+        reverse("event_create"),
+        {
+            "title": "At-capacity Event",
+            "description": "Ticket total matches venue capacity",
+            "category": category.pk,
+            "venue": venue.pk,
+            "start_at": (
+                timezone.now() + timedelta(days=5)
+            ).strftime("%Y-%m-%dT%H:%M"),
+            "ticket_type-TOTAL_FORMS": 1,
+            "ticket_type-INITIAL_FORMS": 0,
+            "ticket_type-MIN_NUM_FORMS": 0,
+            "ticket_type-MAX_NUM_FORMS": 1000,
+            "ticket_type-0-name": "Standard",
+            "ticket_type-0-price": "20.00",
+            "ticket_type-0-quantity_available": venue.capacity,
+        },
+    )
+
+    assert response.status_code == 302
+    event = Event.objects.get(title="At-capacity Event")
+    assert event.ticket_type.get().quantity_available == venue.capacity
+
+
+def test_event_create_accepts_unlimited_tickets_at_unlimited_venue(
+    client, user, category
+):
+    venue = Venue.objects.create(
+        name="Open Grounds",
+        city="Kutaisi",
+        address="Open field",
+        capacity=None,
+        is_capacity_unlimited=True,
+    )
+    client.force_login(user)
+
+    response = client.post(
+        reverse("event_create"),
+        {
+            "title": "Unlimited Event",
+            "description": "No ticket stock limit",
+            "category": category.pk,
+            "venue": venue.pk,
+            "start_at": (
+                timezone.now() + timedelta(days=5)
+            ).strftime("%Y-%m-%dT%H:%M"),
+            "ticket_type-TOTAL_FORMS": 1,
+            "ticket_type-INITIAL_FORMS": 0,
+            "ticket_type-MIN_NUM_FORMS": 0,
+            "ticket_type-MAX_NUM_FORMS": 1000,
+            "ticket_type-0-name": "Standard",
+            "ticket_type-0-price": "20.00",
+            "ticket_type-0-unlimited": "on",
+        },
+    )
+
+    assert response.status_code == 302
+    event = Event.objects.get(title="Unlimited Event")
+    assert event.ticket_type.get().quantity_available is None
+
+
+def test_event_create_rejects_unlimited_tickets_at_finite_venue(
+    client, user, category, venue
+):
+    client.force_login(user)
+
+    response = client.post(
+        reverse("event_create"),
+        {
+            "title": "Unlimited Stock at Finite Venue",
+            "description": "This venue has a fixed capacity",
+            "category": category.pk,
+            "venue": venue.pk,
+            "start_at": (
+                timezone.now() + timedelta(days=5)
+            ).strftime("%Y-%m-%dT%H:%M"),
+            "ticket_type-TOTAL_FORMS": 1,
+            "ticket_type-INITIAL_FORMS": 0,
+            "ticket_type-MIN_NUM_FORMS": 0,
+            "ticket_type-MAX_NUM_FORMS": 1000,
+            "ticket_type-0-name": "Standard",
+            "ticket_type-0-price": "20.00",
+            "ticket_type-0-unlimited": "on",
+        },
+    )
+
+    assert response.status_code == 200
+    assert "Unlimited ticket stock is only available at an unlimited-capacity venue." in (
+        response.context["formset"].non_form_errors()
+    )
+    assert not Event.objects.filter(
+        title="Unlimited Stock at Finite Venue"
+    ).exists()
+
+
+def test_unlimited_tickets_are_available_for_booking(client, user, event, venue):
+    venue.capacity = None
+    venue.is_capacity_unlimited = True
+    venue.save()
+    ticket_type = TicketType.objects.create(
+        event=event,
+        name=TicketType.NameType.standard,
+        price="25.00",
+        quantity_available=None,
+    )
+    client.force_login(user)
+
+    response = client.get(reverse("event_book", args=[event.pk]))
+
+    assert response.status_code == 200
+    assert list(
+        response.context["form"].fields["ticket_type"].queryset
+    ) == [ticket_type]
+
+    detail_response = client.get(
+        reverse("event_detail", args=[event.pk])
+    )
+    assert b"Unlimited available" in detail_response.content
+
+    edit_response = client.get(
+        reverse("event_update", args=[event.pk])
+    )
+    assert edit_response.status_code == 200
+    assert edit_response.data["formset"].forms[0]["unlimited"].value()
+
+
+def test_event_create_shows_form_errors_when_venue_is_missing(
+    client, user, category
+):
+    client.force_login(user)
+
+    response = client.post(
+        reverse("event_create"),
+        {
+            "title": "Event without a venue",
+            "description": "Venue is required",
+            "category": category.pk,
+            "start_at": (
+                timezone.now() + timedelta(days=5)
+            ).strftime("%Y-%m-%dT%H:%M"),
+            "ticket_type-TOTAL_FORMS": 1,
+            "ticket_type-INITIAL_FORMS": 0,
+            "ticket_type-MIN_NUM_FORMS": 0,
+            "ticket_type-MAX_NUM_FORMS": 1000,
+            "ticket_type-0-name": "Standard",
+            "ticket_type-0-price": "20.00",
+            "ticket_type-0-quantity_available": 10,
+        },
+    )
+
+    assert response.status_code == 200
+    assert "venue" in response.context["form"].errors
 
 
 def test_event_update_is_restricted_to_organizer(
@@ -90,6 +316,21 @@ def test_event_update_allowed_for_organizer(
     )
 
     assert response.status_code == 200
+
+
+def test_event_update_only_renders_existing_ticket_types(
+    client, event, user, ticket_type
+):
+    client.force_login(user)
+
+    response = client.get(
+        reverse("event_update", args=[event.pk])
+    )
+
+    assert response.status_code == 200
+    assert len(response.data["formset"].forms) == 1
+    assert response.data["formset"].forms[0].instance == ticket_type
+
 
 def test_event_delete_requires_organizer(
     client, event, other_user
