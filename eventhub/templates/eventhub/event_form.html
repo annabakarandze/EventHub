@@ -42,12 +42,18 @@
                     <hr>
 
                     <h4 class="fw-bold mb-3">Ticket Types</h4>
+                    <p class="text-muted">
+                        Add at least one ticket type. Leave any extra rows blank if they are not needed.
+                    </p>
 
                     {{ formset.management_form }}
                     {{ formset.non_form_errors }}
 
                     {% for ticket_form in formset %}
                         <div class="border rounded p-3 mb-3">
+                            <h5 class="h6 fw-semibold">
+                                Ticket Type {{ forloop.counter }}{% if forloop.counter == 2 and not ticket_form.instance.pk %} (optional){% endif %}
+                            </h5>
 
                             {% for hidden in ticket_form.hidden_fields %}
                                 {{ hidden }}

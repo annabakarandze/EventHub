@@ -10,7 +10,7 @@ from rest_framework.viewsets import ModelViewSet
 from rest_framework.permissions import AllowAny, IsAuthenticated
 
 from .models import Event, Booking
-from .forms import EventForm, TicketEditFormSet, TicketFormSet
+from .forms import EventForm, TicketFormSet, make_ticket_edit_formset
 from .services import cancel_booking, BookingError
 from .permissions import IsEventOrganizer
 from rest_framework.renderers import TemplateHTMLRenderer
@@ -74,10 +74,10 @@ class EventPageViewSet(ModelViewSet):
             instance=event
         )
 
-        formset = TicketEditFormSet(
+        formset = make_ticket_edit_formset(
+            event,
             request.POST or None,
             request.FILES or None,
-            instance=event
         )
 
         if request.method == "POST":

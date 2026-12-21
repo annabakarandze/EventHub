@@ -48,6 +48,12 @@ class TicketTypeForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if not self.instance.pk:
+            self.initial["name"] = ""
+            self.fields["name"].choices = [
+                ("", "Select a ticket type"),
+                *self.fields["name"].choices,
+            ]
         self.fields["unlimited"].initial = bool(
             self.instance.pk and self.instance.quantity_available is None
         )
@@ -123,9 +129,23 @@ def make_ticket_formset(*, extra):
     return inlineformset_factory(
         Event, TicketType, form=TicketTypeForm,
         formset=TicketTypeFormSet,
-        extra=extra, can_delete=False
+        extra=extra,
+        min_num=1,
+        validate_min=True,
+        can_delete=False,
     )
 
 
 TicketFormSet = make_ticket_formset(extra=1)
-TicketEditFormSet = make_ticket_formset(extra=0)
+
+
+def make_ticket_edit_formset(event, *args, **kwargs):
+    existing_types = set(
+        event.ticket_type.values_list("name", flat=True)
+    )
+    supported_types = {
+        value for value, _label in TicketType.NameType.choices
+    }
+    missing_types = supported_types - existing_types
+    formset_class = make_ticket_formset(extra=len(missing_types))
+    return formset_class(*args, instance=event, **kwargs)

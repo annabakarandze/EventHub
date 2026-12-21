@@ -6,7 +6,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from eventhub.models import Event, TicketType, Venue
+from eventhub.models import Booking, Event, TicketType, Venue
 
 pytestmark = pytest.mark.django_db
 
@@ -329,8 +329,110 @@ def test_event_update_only_renders_existing_ticket_types(
     )
 
     assert response.status_code == 200
-    assert len(response.data["formset"].forms) == 1
+    assert len(response.data["formset"].forms) == 2
     assert response.data["formset"].forms[0].instance == ticket_type
+    assert response.data["formset"].forms[1].instance.pk is None
+
+
+def test_event_create_adds_standard_and_vip_and_booking_uses_selected_price(
+    client, user, category, venue
+):
+    client.force_login(user)
+
+    response = client.post(
+        reverse("event_create"),
+        {
+            "title": "Standard and VIP Event",
+            "description": "Offers two ticket types",
+            "category": category.pk,
+            "venue": venue.pk,
+            "start_at": (
+                timezone.now() + timedelta(days=5)
+            ).strftime("%Y-%m-%dT%H:%M"),
+            "ticket_type-TOTAL_FORMS": 2,
+            "ticket_type-INITIAL_FORMS": 0,
+            "ticket_type-MIN_NUM_FORMS": 0,
+            "ticket_type-MAX_NUM_FORMS": 1000,
+            "ticket_type-0-name": "Standard",
+            "ticket_type-0-price": "20.00",
+            "ticket_type-0-quantity_available": 100,
+            "ticket_type-1-name": "VIP",
+            "ticket_type-1-price": "40.00",
+            "ticket_type-1-quantity_available": 100,
+        },
+    )
+
+    assert response.status_code == 302
+    event = Event.objects.get(title="Standard and VIP Event")
+    assert event.ticket_type.count() == 2
+
+    vip_ticket = event.ticket_type.get(name=TicketType.NameType.vip)
+    booking_response = client.post(
+        reverse("event_book", args=[event.pk]),
+        {
+            "ticket_type": vip_ticket.pk,
+            "quantity": 2,
+        },
+    )
+
+    assert booking_response.status_code == 302
+    booking = Booking.objects.get(event=event, user=user)
+    assert booking.total_price == 80
+    assert booking.booking_item.get().ticket_type == vip_ticket
+
+
+def test_event_create_allows_second_ticket_type_to_be_blank(
+    client, user, category, venue
+):
+    client.force_login(user)
+
+    response = client.post(
+        reverse("event_create"),
+        {
+            "title": "Single Ticket Type Event",
+            "description": "Only offers standard tickets",
+            "category": category.pk,
+            "venue": venue.pk,
+            "start_at": (
+                timezone.now() + timedelta(days=5)
+            ).strftime("%Y-%m-%dT%H:%M"),
+            "ticket_type-TOTAL_FORMS": 2,
+            "ticket_type-INITIAL_FORMS": 0,
+            "ticket_type-MIN_NUM_FORMS": 1,
+            "ticket_type-MAX_NUM_FORMS": 1000,
+            "ticket_type-0-name": "Standard",
+            "ticket_type-0-price": "20.00",
+            "ticket_type-0-quantity_available": 100,
+            "ticket_type-1-name": "",
+            "ticket_type-1-price": "",
+            "ticket_type-1-quantity_available": "",
+        },
+    )
+
+    assert response.status_code == 302, {
+        "event_form_errors": response.context["form"].errors,
+        "ticket_form_errors": response.context["formset"].errors,
+        "ticket_formset_errors": response.context["formset"].non_form_errors(),
+        "ticket_form_state": [
+            (form.empty_permitted, form.has_changed(), form.changed_data)
+            for form in response.context["formset"].forms
+        ],
+    }
+    event = Event.objects.get(title="Single Ticket Type Event")
+    assert event.ticket_type.count() == 1
+
+
+def test_event_create_labels_ticket_type_rows(client, user):
+    client.force_login(user)
+
+    response = client.get(reverse("event_create"))
+
+    assert response.status_code == 200
+    formset = response.context["formset"]
+    assert len(formset.forms) == 2
+    assert formset.forms[1].fields["name"].choices[0][0] == ""
+    assert b"Ticket Type 1" in response.content
+    assert b"Ticket Type 2 (optional)" in response.content
 
 
 def test_event_delete_requires_organizer(
