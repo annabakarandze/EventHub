@@ -11,3 +11,6 @@ venv/
 db.sqlite3
 staticfiles/
 *.log
+
+
+# credentials.json

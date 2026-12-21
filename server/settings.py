@@ -18,13 +18,26 @@ from django.contrib.messages import constants as messages
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
-MESSAGE_TAGS = {messages.ERROR: "danger"}
-LOGIN_URL = "/login/"
-LOGIN_REDIRECT_URL = "/events/"
-LOGOUT_REDIRECT_URL = "/events/"
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
-EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER")
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD")
+LOGIN_REDIRECT_URL = "/"
+LOGOUT_REDIRECT_URL = "/"
+
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+# EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+EMAIL_HOST = "smtp.gmail.com"
+# EMAIL_PORT = 465
+# EMAIL_USE_SSL = True
+# EMAIL_USE_TLS = False
+
+EMAIL_PORT = 587
+EMAIL_USE_SSL = False
+EMAIL_USE_TLS = True
+
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+
+DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
+EMAIL_TIMEOUT = 20
 
 # if EMAIL_HOST_USER:
 #     EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
@@ -36,31 +49,31 @@ EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD")
 #     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
 
-EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+# EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+# EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 
-EMAIL_BACKEND = os.environ.get(
-    "EMAIL_BACKEND",
-    (
-        "django.core.mail.backends.smtp.EmailBackend"
-        if EMAIL_HOST_USER
-        else "django.core.mail.backends.console.EmailBackend"
-    )
-)
+# EMAIL_BACKEND = os.environ.get(
+#     "EMAIL_BACKEND",
+#     (
+#         "django.core.mail.backends.smtp.EmailBackend"
+#         if EMAIL_HOST_USER
+#         else "django.core.mail.backends.console.EmailBackend"
+#     )
+# )
 
-EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
-EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "465"))
+# EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
+# EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "465"))
 
-EMAIL_USE_SSL = (
-    os.environ.get("EMAIL_USE_SSL", "True").lower() == "true"
-)
+# EMAIL_USE_SSL = (
+#     os.environ.get("EMAIL_USE_SSL", "True").lower() == "true"
+# )
 
-EMAIL_USE_TLS = (
-    os.environ.get("EMAIL_USE_TLS", "False").lower() == "true"
-)
+# EMAIL_USE_TLS = (
+#     os.environ.get("EMAIL_USE_TLS", "False").lower() == "true"
+# )
 
-DEFAULT_FROM_EMAIL = EMAIL_HOST_USER or "webmaster@localhost"
-EMAIL_TIMEOUT = 20
+# DEFAULT_FROM_EMAIL = EMAIL_HOST_USER or "webmaster@localhost"
+# EMAIL_TIMEOUT = 20
 
 
 
